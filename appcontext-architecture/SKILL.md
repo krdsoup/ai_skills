@@ -1,7 +1,7 @@
 ---
 name: appcontext-architecture
-description: 새 프론트엔드 프로젝트에서 셸↔앱 계약(AppContext 근간)을 세우는 실행 스킬. 항상 고정인 계약 구조(계약 3층위·주입/배럴 판별·경계·단일 인스턴스·딥링크·진입점=엔진 1개 고정)를 적용하고, 배포가 "셸+앱 따로"일 때만 붙는 조건부 규칙(앱로딩·버전게이트·SRI)을 적용하며, 물어서 정하는 선택(앱 소스·앱 경계·동시 화면 배치·주소·계약 표면)을 AskUserQuestion 으로 하나씩 물어 고른 값을 프로젝트 CLAUDE.md 에 기록한 뒤 그 갈래 레시피를 적용한다. 계약은 한 곳에서 조립하고 프로바이더 트리·셸 훅 양식을 고정 규칙으로 따르되, 셸 훅의 이름·기본값·저장키 같은 빈칸은 미리 확정해 AI 가 임의로 짜지 않게 한다. 마지막에 검증을 안내한다. "앱 계약 잡아줘", "AppContext 근간", "셸 위에 앱 올리는 규칙", "프론트 아키텍처 결정" 같은 요청에 사용. create-frontend(개발환경 세팅) 다음 단계이며, 특정 프로젝트(nz-web) 전용이 아니라 어떤 프론트에도 동일하게 적용한다.
-version: 0.1.0
+description: 새 프론트엔드 프로젝트에서 셸↔앱 계약(AppContext 근간)을 세우는 실행 스킬. 항상 고정인 계약 구조(계약 3층위·주입/배럴 판별·경계·단일 인스턴스·딥링크·진입점=엔진 1개 고정)를 적용하고, 배포가 "셸+앱 따로"일 때만 붙는 조건부 규칙(앱로딩·버전게이트·SRI)을 적용하며, 물어서 정하는 선택(앱 소스·앱 경계·동시 화면 배치·주소·계약 표면)을 AskUserQuestion 으로 하나씩 물어 고른 값을 프로젝트 CLAUDE.md 에 기록한 뒤 그 갈래 레시피를 적용한다. 계약은 한 곳에서 조립하고 프로바이더 트리·셸 훅 양식을 고정 규칙으로 따르되, 셸 훅의 이름·기본값·저장키 같은 빈칸은 미리 확정해 AI 가 임의로 짜지 않게 한다. 마지막에 검증을 안내한다. "앱 계약 잡아줘", "AppContext 근간", "셸 위에 앱 올리는 규칙", "프론트 아키텍처 결정" 같은 요청에 사용. create-frontend(개발환경 세팅) 다음 단계이며, 특정 프로젝트 전용이 아니라 어떤 프론트에도 동일하게 적용한다.
+version: 0.1.1
 license: AGPL-3.0-only
 compatibility:
   agents:
@@ -33,7 +33,7 @@ compatibility:
   "주입"으로 준다. **안 바뀌는 도구나 타입**(날짜 포맷 함수, 타입 등)은 "배럴"로 준다. 이건 **취향이 아니라
   값의 성질**이 정한다 — 그래서 AI 가 규칙대로 자동 분류하고, 사용자에게 묻지 않는다.
 - **규칙**: 판별 규칙 — *"바뀌면 화면 리렌더 필요? 예 → 주입 / 아니오(도구·타입·공유 인스턴스) → 배럴."*
-  아래 표는 이 규칙을 참조 구현(nz-web)에 적용한 **예시**다(보편 목록 아님 — 새 프로젝트는 자기 표면에 규칙을 적용):
+  아래 표는 이 규칙을 참조 구현에 적용한 **예시**다(보편 목록 아님 — 새 프로젝트는 자기 표면에 규칙을 적용):
 
   | 표면 | 주입/배럴 |
   |---|---|
@@ -46,13 +46,17 @@ compatibility:
 - **설명**: 앱이 주소·통신·i18n·셸 내부 파일을 **직접** 건드리면 안 된다(계약으로만 닿아야 함).
   또 react 같은 라이브러리를 앱이 따로 한 벌 더 가지면 **상태가 두 벌**이 되어 화면이 조용히 어긋난다 —
   그래서 공용으로 **한 벌만** 나눠 쓴다.
-- **규칙**: 앱 폴더에서 아래 grep 이 **전부 0건**(셸 내부 import 는 타입만):
+- **규칙**: 앱 폴더에서 아래 grep 이 **전부 0건**(셸 내부 import 는 `import type` 줄만 허용 — 마지막 grep 이 그 줄을 뺀다):
   ```bash
-  grep -rn "location\.\|history\."  src/apps/    # 주소는 context.route 만
-  grep -rn "fetch(\|new WebSocket"  src/apps/    # 통신은 SDK 만
-  grep -rn "i18n.init"              src/apps/    # i18n 재초기화 금지
-  grep -rn "from '@/shared\|from '@/components/shell" src/apps/  # 셸 내부 직접 import 금지
+  grep -rnE "location\.|history\."                 src/apps/   # 주소는 context.route 만
+  grep -rnE "fetch\(|new WebSocket"                src/apps/   # 통신은 SDK 만
+  grep -rnE "i18n(ext)?\..*init\(|initReactI18next" src/apps/   # i18n 재초기화 금지(`.use(…).init(` 포함)
+  # 셸 내부 직접 import 금지 — 작은따옴표 · 큰따옴표 · 동적 import() 모두
+  grep -rnE "(from|import)[[:space:]]*\(?[[:space:]]*[\"'](@/shared|@/components/shell)" src/apps/ \
+    | grep -vE "import[[:space:]]+type[[:space:]]"
   ```
+  따옴표는 두 종류를 다 본다 — shadcn 이 만든 코드는 큰따옴표다. 타입은 `import type { … }` 한 줄로 쓴다
+  (`import { type X }` 는 위반으로 잡힌다). 상대경로(`../../shared/…`)로 돌아가는 import 는 이 grep 이 못 잡는다 — 쓰지 않는다.
   `react`·SDK·UI 부품·i18n·계약 Context 는 공유 목록(external)에 넣는다.
 
 ### 1-4. 다른 화면을 열 때는 `openApp` 을 쓴다 (앱이 주소를 직접 안 만짐)
@@ -156,35 +160,39 @@ compatibility:
   function AppContextRoot({ children }) {
     const { theme, setTheme } = useTheme()                       // 셸 훅 — 값(4-3)
     const { locale, localePreference, setLocale } = useLocale()  // 셸 훅 — 값(4-3)
+    const user = useUser()                                       // 셸 훅 — 값(4-3 거울형 · 로그인·로그아웃 때 바뀜)
     const context = useMemo<AppContext>(() => ({
       theme, setTheme, locale, localePreference, setLocale,      // 기본 자리(항상)
       openApp: (id, ...a) => openApp(id, ...a),
-      user: getCurrentUser(), comms: client,
+      user, comms: client,
       // 3-3 켰으면  windows: windowsApi,
       // 3-4 켰으면  route: { get, set, subscribe, launchNonce, subscribeLaunch, launchParams },
       // 3-5 추가 선택만  widgets, settings, …
-    }), [theme, setTheme, locale, localePreference, setLocale])  // ← 값만 deps(4-2)
+    }), [theme, setTheme, locale, localePreference, setLocale, user])  // ← 값만 deps(4-2)
     return <AppContextProvider value={context}>{children}</AppContextProvider>
   }
   ```
 
 ### 4-2. 값 종류별 배선 — deps 에 넣을지 규칙으로 가른다
 - **설명**: 조립할 때 각 자리를 **어떻게** 채우는지 규칙이 있다. 바뀌면 화면을 다시 그려야 하는 것
-  (테마·언어)은 **값**으로 담고, 자주 바뀌지만 화면을 다시 그릴 필요 없는 것(주소·창·번호표)은
+  (테마·언어·로그인 사용자)은 **값**으로 담고, 자주 바뀌지만 화면을 다시 그릴 필요 없는 것(주소·창·번호표)은
   **읽는 함수+구독**으로 담는다. 안 그러면 창 하나 열 때마다 계약이 통째로 새로 만들어져 화면이
   전부 다시 그려진다.
 - **규칙**:
   | 자리 | 채우는 법 | `useMemo` deps |
   |---|---|---|
-  | 테마·언어(+세터) | 셸 훅에서 **값**(4-3) | **넣는다** |
+  | 테마·언어(+세터)·사용자 | 셸 훅에서 **값**(4-3) | **넣는다** |
   | 주소·창·번호표 | **읽는 함수 + 구독**(get/subscribe) | 뺀다 |
-  | 사용자·통신·위젯·설정 | 모듈 싱글턴/고정값 | 뺀다 |
+  | 통신·위젯·설정 | 모듈 싱글턴/고정값 | 뺀다 |
+
+  사용자를 고정값으로 두지 않는다 — `useMemo` 안에서 `getCurrentUser()` 를 한 번 부르고 deps 에서 빼면, 새로고침
+  없는 로그인·로그아웃 뒤에도 앱이 옛 사용자를 받는다(§1-2 가 사용자를 "바뀌면 화면 갱신"으로 분류한 것과 어긋난다).
 
   앱 쪽은 자주 바뀌는 것을 `useSyncExternalStore(subscribe, get)` 로 읽는다.
 
 ### 4-3. 셸 훅 양식 — 값 담는 주입 표면의 상태 저장소 (틀은 고정)
-- **설명**: 테마·언어처럼 **값을 담는 주입 표면**은 셸이 그 값을 어딘가 들고 있어야 한다. 그 저장소가
-  **셸 훅**이다(테마 = `useTheme`, 언어 = `useLocale`). **앱은 이 훅을 import 하지 못하고 계약으로만
+- **설명**: 테마·언어·사용자처럼 **값을 담는 주입 표면**은 셸이 그 값을 어딘가 들고 있어야 한다. 그 저장소가
+  **셸 훅**이다(테마 = `useTheme`, 언어 = `useLocale`, 사용자 = `useUser`). **앱은 이 훅을 import 하지 못하고 계약으로만
   받는다**(경계). 어떤 표면이 셸 훅을 갖는지는 **규칙으로 정해진다**(따로 고르지 않음): "값을 담는
   주입 표면"마다 셸 훅 하나. 주소·창처럼 함수+구독으로 담는 것은 셸 훅이 아니라 모듈 스토어다.
 - **규칙**:
@@ -201,6 +209,7 @@ compatibility:
     - **state형** — 값의 **진실이 셸 안**일 때(테마) → `usePersistentState`(템플릿) 사용.
     - **거울형** — 값의 **진실이 밖 공유 인스턴스**일 때(언어=i18next, 사용자=인증 SDK) →
       `useSyncExternalStore` 로 구독(저장은 그 인스턴스가). *`usePersistentState` 를 값에 쓰지 않는다.*
+      읽는 함수는 값이 안 바뀌었으면 **같은 참조**를 돌려줘야 한다(부를 때마다 새 객체면 렌더가 끝나지 않는다).
     - 어느 형인지는 **취향이 아니라 "진실이 어디 있나"가 정한다.**
   ```tsx
   // 공통(템플릿) — templates/local-storage.ts (이 스킬에 동봉)
@@ -239,7 +248,7 @@ compatibility:
   ```
   createRoot ──── 하나뿐 (셸 진입, §1-5)
   └ 오류 경계 ─── 맨 바깥(프로바이더가 터져도 잡음)
-    └ [인증 프로바이더] ─ 쓰면
+    └ [인증 프로바이더] ─ 쓰면 (사용자 값의 출처 — 역시 조립보다 바깥)
       └ 테마 프로바이더 ┐  ← 계약이 이 값을 읽으므로
         └ 언어 프로바이더 ┤    반드시 조립보다 **바깥**
           └ [공용 프로바이더(Tooltip 등)]
@@ -251,7 +260,7 @@ compatibility:
                                      (앱은 셸 프로바이더 전부 물려받음)
   ```
   - **고정**: createRoot 하나 · 계약 조립 한 곳 · Provider 하나 · 앱은 그 아래(물려받음) ·
-    테마·언어 셸 훅 프로바이더는 조립보다 **바깥**(조립이 그 값을 읽으므로).
+    테마·언어·사용자 셸 훅 프로바이더는 조립보다 **바깥**(조립이 그 값을 읽으므로).
   - **프로젝트가 정함**: 어떤 프로바이더가 몇 개(인증·공용부품 등)·순서.
 
 ### 4-6. 선택 → 필드 대응 (조립에 무엇이 켜지나)
@@ -270,7 +279,7 @@ compatibility:
 ## 5. 검증 (맨 마지막)
 
 - **설명**: 계약을 세운 뒤 아래를 **직접 돌려** 전부 통과해야 한다. 검증 방법 자체는 어느 프로젝트에도 같다
-  (nz-web 예시로는 단위테스트 89개가 통과했다). 특히 마지막 브라우저 확인이 중요하다 — 어떤 문제는 개발
+  (참조 구현에서는 단위테스트 89개가 통과했다). 특히 마지막 브라우저 확인이 중요하다 — 어떤 문제는 개발
   서버(dev)에선 안 보이고 실제 빌드(preview)에서만 드러나기 때문이다.
 - **실행**:
   ```
